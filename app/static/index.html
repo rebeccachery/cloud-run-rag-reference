@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ask About Rebecca</title>
+<link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+<main>
+  <h1>Ask about Rebecca's work</h1>
+  <p class="subtitle">
+    Retrieval-augmented chat over her resume and project write-ups &mdash;
+    running on FastAPI + pgvector + Claude, deployed to Cloud Run via Terraform.
+  </p>
+  <div id="log" class="log"></div>
+  <form id="chat-form">
+    <input id="query" type="text" placeholder="e.g. What did she build at Polyflow?" autocomplete="off" />
+    <button type="submit">Ask</button>
+  </form>
+  <p class="examples">
+    Try: "What ASR models did she benchmark?" &middot; "What has she shipped for clients?" &middot;
+    "What's her strongest Terraform/infra experience?"
+  </p>
+</main>
+<script src="/static/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic-settings==2.7.1
+psycopg[binary]==3.2.3
+pgvector==0.3.6
+numpy==1.26.4  # pinned with torch/scipy below: the combo pip resolves unpinned
+               # mixes a NumPy-2 build with a pre-NumPy-2 torch and crashes at encode() time
+scipy==1.13.1
+torch==2.2.2
+sentence-transformers==3.3.1
+anthropic==0.42.0
+python-dotenv==1.0.1
