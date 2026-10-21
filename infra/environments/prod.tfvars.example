@@ -1,0 +1,6 @@
+project_id    = "your-gcp-project-id"
+region        = "us-central1"
+service_name  = "ask-about-rebecca"
+min_instances = 1 # avoid cold starts on the production URL
+max_instances = 5
+db_tier       = "db-g1-small"
