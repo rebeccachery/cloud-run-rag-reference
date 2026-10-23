@@ -1,0 +1,85 @@
+name: Deploy to Cloud Run
+
+# Runs on push to main once GCP is wired up (see infra/README.md and the
+# repo/environment secrets this workflow expects, listed below). Until then
+# this workflow is here to read, not to run — it documents the intended
+# deploy path without requiring live cloud credentials to exist in this repo.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+env:
+  REGION: us-central1
+  SERVICE_NAME: ask-about-rebecca
+  REPO_NAME: ask-about-rebecca-repo
+
+permissions:
+  contents: read
+  id-token: write # required for keyless auth via Workload Identity Federation
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      # Workload Identity Federation: no long-lived JSON service-account key
+      # ever touches this repo's secrets. Set these up once following
+      # https://github.com/google-github-actions/auth#setting-up-workload-identity-federation
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push image
+        env:
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPO_NAME }}/app
+        run: |
+          docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+
+      - name: Deploy new revision to Cloud Run
+        env:
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPO_NAME }}/app
+        run: |
+          gcloud run deploy "${{ env.SERVICE_NAME }}" \
+            --image "$IMAGE:${{ github.sha }}" \
+            --region "${{ env.REGION }}" \
+            --project "${{ secrets.GCP_PROJECT_ID }}" \
+            --quiet
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe "${{ env.SERVICE_NAME }}" \
+            --region "${{ env.REGION }}" --project "${{ secrets.GCP_PROJECT_ID }}" \
+            --format='value(status.url)')
+          curl --fail --retry 5 --retry-delay 5 "$URL/api/health"
+
+  # Optional pattern worth knowing for FDE-style work: a per-PR preview
+  # deployment, torn down on merge/close, so a client or reviewer can click a
+  # live URL for the exact change under review instead of trusting a diff.
+  # Left commented out here because it needs its own GCP project budget:
+  #
+  # preview:
+  #   if: github.event_name == 'pull_request'
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - id: auth
+  #       uses: google-github-actions/auth@v2
+  #       with:
+  #         workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+  #         service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+  #     - uses: google-github-actions/setup-gcloud@v2
+  #     - run: |
+  #         gcloud run deploy "pr-${{ github.event.pull_request.number }}-ask-about-rebecca" \
+  #           --image ... --region "${{ env.REGION }}" --tag "pr-${{ github.event.pull_request.number }}"
