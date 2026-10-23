@@ -11,9 +11,14 @@ resource "google_cloud_run_v2_service" "app" {
       max_instance_count = var.max_instances
     }
 
-    vpc_access {
-      connector = google_vpc_access_connector.connector.id
-      egress    = "PRIVATE_RANGES_ONLY"
+    # Native Cloud Run <-> Cloud SQL connection over an encrypted Unix-socket
+    # tunnel, authenticated by the runtime service account's cloudsql.client
+    # role (iam.tf) — no VPC connector or private networking required.
+    volumes {
+      name = "cloudsql"
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.postgres.connection_name]
+      }
     }
 
     containers {
@@ -48,6 +53,11 @@ resource "google_cloud_run_v2_service" "app" {
           cpu    = "1"
           memory = "1Gi" # sentence-transformers' model weights need headroom beyond FastAPI's own footprint
         }
+      }
+
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
       }
 
       startup_probe {

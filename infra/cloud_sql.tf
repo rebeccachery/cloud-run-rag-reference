@@ -14,12 +14,19 @@ resource "google_sql_database_instance" "postgres" {
     # pgvector ships as a built-in extension on Cloud SQL for Postgres 16; no
     # custom flag is required, but CREATE EXTENSION vector must still be run
     # once against the database (handled by app/db.py::init_schema on boot).
+    #
+    # Public IP stays enabled, but nothing is reachable through it directly:
+    # Cloud Run connects via the Cloud SQL Auth Proxy's encrypted Unix-socket
+    # tunnel (see the `volumes` block in cloud_run.tf), authenticated by the
+    # runtime service account's `roles/cloudsql.client` grant in iam.tf, not
+    # by network path. No `authorized_networks` are added, so the instance
+    # has no open inbound access.
+    #
+    # The alternative — a private IP plus a Serverless VPC Access connector —
+    # is the right call for a VPC-isolated client environment, but adds its
+    # own hourly charge here for no real benefit at this scale.
     ip_configuration {
-      ipv4_enabled = false
-      # Cloud Run connects over the private service networking path rather
-      # than a public IP, via the Cloud SQL Auth Proxy sidecar Cloud Run
-      # manages automatically when `cloud_sql_instances` is set below.
-      private_network = google_service_networking_connection.private_vpc_connection.network
+      ipv4_enabled = true
     }
 
     backup_configuration {
@@ -39,32 +46,4 @@ resource "google_sql_user" "app" {
   name     = "app"
   instance = google_sql_database_instance.postgres.name
   password = random_password.db.result
-}
-
-# --- private networking plumbing for the Cloud SQL private IP above ---
-
-resource "google_compute_network" "vpc" {
-  name                    = "${var.service_name}-vpc"
-  auto_create_subnetworks = true
-}
-
-resource "google_compute_global_address" "private_ip_range" {
-  name          = "${var.service_name}-private-ip"
-  purpose       = "VPC_PEERING"
-  address_type  = "INTERNAL"
-  prefix_length = 16
-  network       = google_compute_network.vpc.id
-}
-
-resource "google_service_networking_connection" "private_vpc_connection" {
-  network                 = google_compute_network.vpc.id
-  service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.private_ip_range.name]
-}
-
-resource "google_vpc_access_connector" "connector" {
-  name          = "${var.service_name}-vpc-conn"
-  region        = var.region
-  network       = google_compute_network.vpc.name
-  ip_cidr_range = "10.8.0.0/28"
 }

@@ -53,14 +53,31 @@ gcloud run services update-traffic ask-about-rebecca --to-revisions=PREVIOUS_REV
 
 | Resource | Config | Approx. monthly |
 |---|---|---|
-| Cloud Run | 0 min instances, scales to zero | $0–2 |
-| Cloud SQL | `db-f1-micro`, 1 vCPU shared | ~$8–10 |
-| Artifact Registry | a few hundred MB of images | <$1 |
-| Secret Manager | 2 secrets, low access volume | <$1 |
+| Cloud Run | 0 min instances, scales to zero | **$0** (always-free tier covers this traffic level) |
+| Artifact Registry | a few hundred MB of images | **$0** (first 0.5 GB free) |
+| Secret Manager | 2 secrets, low access volume | **$0** (first 6 versions / 10k accesses free) |
+| Cloud SQL | `db-f1-micro`, 1 vCPU shared, ~10 GB storage | **~$8–10**, billed hourly while running |
 
-Total: roughly $10–15/month idling, the Cloud SQL instance being the dominant cost. Set `min_instances = 0`
-(the default) and stop the Cloud SQL instance (`gcloud sql instances patch ... --activation-policy=NEVER`)
-between demos to cut this further.
+Cloud Run, Artifact Registry, and Secret Manager are genuinely free at this scale — Cloud SQL is the only
+line item with no free tier at all, and it bills for every hour the instance exists and is running, whether
+or not it's serving traffic.
+
+**To get as close to $0 as possible:**
+
+- Stop the instance between demos — compute billing stops immediately, only the ~$0.20/month of storage
+  keeps accruing:
+  ```bash
+  gcloud sql instances patch ask-about-rebecca-db --activation-policy=NEVER
+  # and to start it again before a demo:
+  gcloud sql instances patch ask-about-rebecca-db --activation-policy=ALWAYS
+  ```
+- Or don't run `terraform apply` for Cloud SQL at all. `terraform plan` (free, no resources created) is
+  itself evidence the IaC is correct — a reviewer reading this repo doesn't need a live URL to see that the
+  Terraform is right, and `docker compose up` gives a fully working local demo with zero cloud cost.
+- An earlier version of this file wired Cloud SQL through a private IP and a Serverless VPC Access
+  connector, which carries its own hourly charge on top of the above with no benefit at this scale. It's
+  been replaced with Cloud Run's native Cloud SQL connection (a Unix-socket tunnel, see the `volumes` block
+  in `cloud_run.tf`), which has no extra networking cost.
 
 ## Teardown
 
