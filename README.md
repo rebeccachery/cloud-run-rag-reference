@@ -20,13 +20,24 @@ Docker · Terraform · GitHub Actions · Cloud Run
 ## Run it locally
 
 ```bash
-cp .env.example .env            # add your ANTHROPIC_API_KEY, or leave blank to see raw retrieval only
-docker compose up --build
-python scripts/ingest.py        # one-time: embed and load data/docs/*.md into Postgres
+cp .env.example .env            # add your ANTHROPIC_API_KEY, or leave it blank to see raw retrieval only
+docker compose up --build       # leave this running in its own terminal tab
+```
+
+In a second terminal tab, ingest the docs (one-time — the embedded chunks persist in the `pgdata` Docker
+volume across restarts, so you only need to re-run this after editing anything in `data/docs/`):
+
+```bash
+source .venv/bin/activate       # or: python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements-dev.txt
+python scripts/ingest.py
 ```
 
 Then open http://localhost:8080 and ask it something like *"What did she build at Polyflow?"* or *"What's her
 Terraform experience?"*
+
+**If you change anything under `app/` or in `requirements.txt`**, you need `docker compose up --build` again
+— plain `docker compose up` (or `--force-recreate` alone) reuses the existing image and will silently keep
+running the old code.
 
 ### Running without Docker
 
@@ -41,8 +52,11 @@ uvicorn app.main:app --reload --port 8080
 ### Tests
 
 ```bash
+docker compose up -d db          # the retrieval/API tests need a live pgvector instance
+source .venv/bin/activate
+export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/ragdemo"
 ruff check app tests scripts
-pytest tests/ -v                 # DB-dependent tests skip automatically if no Postgres is reachable
+pytest tests/ -v                 # DB-dependent tests skip silently (not fail) if no Postgres is reachable
 ```
 
 ## Deploying to Cloud Run
